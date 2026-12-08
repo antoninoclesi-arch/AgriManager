@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#214d36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AgriManager">
+<meta name="mobile-web-app-capable" content="yes">
+<title>AgriManager</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+<style>
+:root{--green:#214d36;--green2:#2e6a49;--bg:#f4f6f2;--ink:#17231b;--muted:#68756c;--line:#dce4dc;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:var(--green);color:white;padding:18px 17px 16px;position:sticky;top:0;z-index:500}
+.brand{font-size:21px;font-weight:800;letter-spacing:.2px}.sub{font-size:12px;opacity:.8;margin-top:3px}
+main{max-width:760px;margin:auto;padding:16px 14px 40px}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:15px;margin-bottom:14px;box-shadow:0 2px 8px #132a1710}
+h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted);font-size:13px;line-height:1.45}
+label{display:block;font-weight:650;font-size:13px;margin:12px 0 6px}
+input,select,textarea{width:100%;border:1px solid #cbd6cc;border-radius:10px;padding:12px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+button{border:0;border-radius:11px;padding:12px 15px;background:var(--green);color:white;font-weight:700;font-size:14px;cursor:pointer}
+button.secondary{background:#e8efe9;color:var(--green)}button.danger{background:#a93434}
+button:disabled{opacity:.45;cursor:not-allowed}.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+#map{height:390px;border-radius:13px;border:1px solid var(--line);overflow:hidden}
+.pill{display:inline-block;background:#e8efe9;color:var(--green);padding:5px 9px;border-radius:99px;font-size:11px;font-weight:750}
+.parcel{padding:12px 0;border-top:1px solid var(--line)}.parcel:first-child{border-top:0}
+.parcel strong{display:block}.parcel small{color:var(--muted)}
+.hidden{display:none!important}.notice{padding:10px 12px;border-radius:10px;background:#fff7df;color:#6b5314;font-size:13px;line-height:1.4;margin:10px 0}
+.ok{background:#e9f5eb;color:#205d31}.err{background:#ffeded;color:#8a2525}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:12px}
+#status{font-size:13px;margin-top:9px;white-space:pre-wrap}
+@media(min-width:650px){main{padding-top:22px}#map{height:480px}}
+</style>
+</head>
+<body>
+<header><div class="brand">🌱 AgriManager</div><div class="sub">Il gestionale della tua azienda agricola</div></header>
+<main>
+<section id="setup" class="card">
+<h2>Collega il tuo database</h2>
+<p class="muted">Inserisci l'indirizzo del progetto Supabase e la chiave pubblica. Questi dati servono a collegare l'app al tuo database.</p>
+<label for="projectUrl">Project URL</label><input id="projectUrl" type="url" placeholder="https://xxxx.supabase.co" autocomplete="url">
+<label for="anonKey">Publishable key / anon key</label><textarea id="anonKey" placeholder="Incolla qui la chiave pubblica (non la service_role)"></textarea>
+<div class="notice">Usa esclusivamente la chiave pubblica <b>anon</b> o <b>publishable</b>. Non inserire mai la service_role key o la password del database.</div>
+<button id="connectBtn">Collega AgriManager</button><div id="setupMsg" class="muted"></div>
+</section>
+
+<section id="login" class="card hidden">
+<h2>Accedi ad AgriManager</h2>
+<label for="email">Email</label><input id="email" type="email" autocomplete="username" placeholder="nome@email.it">
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="La tua password">
+<div class="row" style="margin-top:14px"><button id="loginBtn">Accedi</button><button class="secondary" id="changeConfigBtn">Database</button></div>
+<div id="loginMsg" class="muted"></div>
+</section>
+
+<section id="app" class="hidden">
+<div class="card">
+<div class="row" style="justify-content:space-between"><div><span class="pill" id="rolePill">UTENTE</span><h2 style="margin:8px 0 2px">I miei appezzamenti</h2><div class="muted" id="userLabel"></div></div><button class="secondary" id="logoutBtn">Esci</button></div>
+<div class="row" style="margin-top:13px"><button id="newParcelBtn">＋ Nuovo terreno</button><button class="secondary" id="refreshBtn">Aggiorna elenco</button></div>
+<div id="appMsg" class="muted"></div>
+</div>
+
+<section id="editor" class="card hidden">
+<h2 id="editorTitle">Nuovo appezzamento</h2>
+<label for="parcelName">Nome appezzamento *</label><input id="parcelName" placeholder="Es. Oliveto principale">
+<label for="crop">Coltura *</label><select id="crop"><option>Oliveto</option><option>Vigneto</option><option>Pescheto</option><option>Albicoccheto</option><option>Altro</option></select>
+<label for="variety">Varietà</label><input id="variety" placeholder="Es. Coriana">
+<label for="notes">Note</label><textarea id="notes" placeholder="Informazioni sul terreno"></textarea>
+<div class="notice">Sulla mappa scegli il tipo di sfondo e usa lo strumento poligono per toccare in sequenza gli angoli del terreno. Chiudi il poligono toccando il primo punto. La superficie viene calcolata automaticamente.</div>
+<div class="row"><button class="secondary" id="streetBtn">Mappa stradale</button><button class="secondary" id="satBtn">Satellite</button></div>
+<div id="map" style="margin-top:10px"></div>
+<div class="muted" style="margin-top:9px">Superficie disegnata: <b id="areaLabel">Non ancora definita</b></div>
+<div class="row" style="margin-top:14px"><button id="saveParcelBtn">Salva terreno</button><button class="secondary" id="cancelEditBtn">Annulla</button></div>
+<div id="editorMsg" class="muted"></div>
+</section>
+
+<div class="card"><h2>Terreni registrati</h2><div id="parcelList" class="muted">Caricamento…</div></div>
+</section>
+<footer>AgriManager · Prima versione di prova</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+<script>
+let supabaseClient=null, currentUser=null, currentRole=null, map=null, drawnItems=null, currentLayer=null, currentParcelId=null, currentArea=0;
+const $=id=>document.getElementById(id);
+function msg(id,text,cls=''){const el=$(id);el.textContent=text;el.className=cls||'muted'}
+function show(id,on=true){$(id).classList.toggle('hidden',!on)}
+function fmtArea(m2){if(!m2)return 'Non ancora definita';return `${(m2/10000).toFixed(4)} ha · ${Math.round(m2).toLocaleString('it-IT')} m²`}
+function getConfig(){return {url:localStorage.getItem('agri_url'),key:localStorage.getItem('agri_key')}}
+function initClient(){const c=getConfig();if(!c.url||!c.key)return false;supabaseClient=window.supabase.createClient(c.url,c.key);return true}
+$('connectBtn').onclick=()=>{const url=$('projectUrl').value.trim(),key=$('anonKey').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)||!key){msg('setupMsg','Controlla Project URL e chiave pubblica.','err');return}localStorage.setItem('agri_url',url.replace(/\/$/,''));localStorage.setItem('agri_key',key);initClient();show('setup',false);show('login');msg('loginMsg','Database collegato. Accedi con il tuo account.','ok')};
+$('changeConfigBtn').onclick=()=>{const c=getConfig();$('projectUrl').value=c.url||'';$('anonKey').value=c.key||'';show('login',false);show('setup')};
+$('loginBtn').onclick=async()=>{msg('loginMsg','Accesso in corso…');const {data,error}=await supabaseClient.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg',error.message,'err');return}await loadApp(data.user)};
+$('logoutBtn').onclick=async()=>{await supabaseClient.auth.signOut();currentUser=null;show('app',false);show('login')};
+$('refreshBtn').onclick=loadParcels;
+$('newParcelBtn').onclick=()=>{if(currentRole!=='admin'){msg('appMsg','Solo l’amministratore può aggiungere o modificare appezzamenti.','err');return}openEditor()};
+$('cancelEditBtn').onclick=()=>show('editor',false);
+$('streetBtn').onclick=()=>setMapMode('street');$('satBtn').onclick=()=>setMapMode('sat');
+$('saveParcelBtn').onclick=saveParcel;
+function setMapMode(mode){if(!map)return; if(window.streetLayer)map.removeLayer(window.streetLayer);if(window.satLayer)map.removeLayer(window.satLayer);(mode==='sat'?window.satLayer:window.streetLayer).addTo(map)}
+async function loadApp(user){currentUser=user;const {data:profile,error}=await supabaseClient.from('profiles').select('full_name,role').eq('id',user.id).single();if(error){msg('loginMsg','Profilo non trovato: '+error.message,'err');return}currentRole=profile.role;show('login',false);show('setup',false);show('app');$('rolePill').textContent=currentRole==='admin'?'AMMINISTRATORE':'COLLABORATORE';$('userLabel').textContent=profile.full_name||user.email; $('newParcelBtn').disabled=currentRole!=='admin';await loadParcels()}
+async function loadParcels(){if(!supabaseClient||!currentUser)return;msg('appMsg','Caricamento terreni…');const {data,error}=await supabaseClient.from('parcels').select('*').eq('active',true).order('created_at',{ascending:false});if(error){msg('appMsg',error.message,'err');return}const list=$('parcelList');list.innerHTML='';if(!data.length){list.textContent='Non hai ancora registrato appezzamenti.'}data.forEach(p=>{const div=document.createElement('div');div.className='parcel';const strong=document.createElement('strong');strong.textContent=p.name;const small=document.createElement('small');small.textContent=`${p.crop}${p.variety?' · '+p.variety:''} · ${fmtArea(Number(p.area_m2))}`;const row=document.createElement('div');row.className='row';row.style.marginTop='8px';const view=document.createElement('button');view.className='secondary';view.textContent='Visualizza';view.onclick=()=>showOnMap(p);row.append(view);if(currentRole==='admin'){const edit=document.createElement('button');edit.className='secondary';edit.textContent='Modifica';edit.onclick=()=>openEditor(p);const del=document.createElement('button');del.className='danger';del.textContent='Archivia';del.onclick=()=>archiveParcel(p);row.append(edit,del)}div.append(strong,small,row);list.append(div)});msg('appMsg',`${data.length} appezzamenti caricati.`,'ok')}
+function initMap(){if(map)return;map=L.map('map').setView([37.9,13.2],12);window.streetLayer=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'});window.satLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});window.satLayer.addTo(map);drawnItems=new L.FeatureGroup();map.addLayer(drawnItems);map.addControl(new L.Control.Draw({draw:{polyline:false,rectangle:false,circle:false,circlemarker:false,marker:false,polygon:{allowIntersection:false,showArea:true}},edit:{featureGroup:drawnItems,remove:true}}));map.on(L.Draw.Event.CREATED,e=>{drawnItems.clearLayers();currentLayer=e.layer;drawnItems.addLayer(currentLayer);measureLayer()});map.on(L.Draw.Event.EDITED,measureLayer);map.on(L.Draw.Event.DELETED,()=>{currentLayer=null;currentArea=0;$('areaLabel').textContent='Non ancora definita'})}
+function measureLayer(){if(!currentLayer)return;const gj=currentLayer.toGeoJSON();currentArea=turf.area(gj);$('areaLabel').textContent=fmtArea(currentArea)}
+function openEditor(p=null){currentParcelId=p?.id||null;currentLayer=null;currentArea=0;$('parcelName').value=p?.name||'';$('crop').value=p?.crop||'Oliveto';$('variety').value=p?.variety||'';$('notes').value=p?.notes||'';$('areaLabel').textContent='Non ancora definita';$('editorTitle').textContent=p?'Modifica appezzamento':'Nuovo appezzamento';show('editor');initMap();drawnItems.clearLayers();if(p?.boundary){const geo=typeof p.boundary==='string'?JSON.parse(p.boundary):p.boundary;currentLayer=L.geoJSON(geo).getLayers()[0];drawnItems.addLayer(currentLayer);measureLayer();map.fitBounds(currentLayer.getBounds())}else{map.invalidateSize();setTimeout(()=>map.invalidateSize(),250)}}
+function showOnMap(p){openEditor(p);$('editor').scrollIntoView({behavior:'smooth'})}
+async function saveParcel(){if(currentRole!=='admin')return;if(!$('parcelName').value.trim()){msg('editorMsg','Inserisci il nome del terreno.','err');return}if(!currentLayer){msg('editorMsg','Disegna prima il perimetro del terreno sulla mappa.','err');return}const payload={name:$('parcelName').value.trim(),crop:$('crop').value,variety:$('variety').value.trim()||null,notes:$('notes').value.trim()||null,area_m2:currentArea,boundary:currentLayer.toGeoJSON().geometry,updated_at:new Date().toISOString()};msg('editorMsg','Salvataggio…');let result;if(currentParcelId)result=await supabaseClient.from('parcels').update(payload).eq('id',currentParcelId);else result=await supabaseClient.from('parcels').insert({...payload,created_by:currentUser.id});if(result.error){msg('editorMsg',result.error.message,'err');return}msg('editorMsg','Terreno salvato correttamente.','ok');show('editor',false);await loadParcels()}
+async function archiveParcel(p){if(!confirm(`Archiviare "${p.name}"?`))return;const {error}=await supabaseClient.from('parcels').update({active:false,updated_at:new Date().toISOString()}).eq('id',p.id);if(error){msg('appMsg',error.message,'err');return}await loadParcels()}
+async function boot(){if(!initClient()){show('setup');return}const {data:{session}}=await supabaseClient.auth.getSession();if(session){await loadApp(session.user)}else show('login');supabaseClient.auth.onAuthStateChange((_event,session)=>{if(!session){show('app',false);show('login')}})}
+boot();
+</script>
+</body></html>
